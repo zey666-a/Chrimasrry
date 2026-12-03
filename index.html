@@ -1,0 +1,1888 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>3D 粒子圣诞树</title>
+  <style>
+    :root {
+      --bg-deep: #02050e;
+      --panel-bg: rgba(8, 15, 30, 0.58);
+      --panel-border: rgba(255, 255, 255, 0.14);
+      --text-main: #e2e8f0;
+      --text-muted: #94a3b8;
+      --accent: #34d399;
+      --accent-gold: #fbbf24;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background:
+        radial-gradient(ellipse at 50% 48%, rgba(16, 42, 68, 0.55) 0%, rgba(5, 12, 26, 0.85) 55%, var(--bg-deep) 100%),
+        var(--bg-deep);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+
+    #gl-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    #gl-canvas:active {
+      cursor: grabbing;
+    }
+
+    .hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      z-index: 10;
+      transition: opacity 0.25s ease;
+    }
+
+    body.immersive .hud-top,
+    body.immersive .gesture-guide {
+      opacity: 0;
+      pointer-events: none !important;
+      visibility: hidden;
+    }
+
+    .hud-top {
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      transition: opacity 0.25s ease;
+    }
+
+    .btn {
+      pointer-events: auto;
+      appearance: none;
+      border: 1px solid var(--panel-border);
+      background: var(--panel-bg);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: var(--text-main);
+      padding: 5px 10px;
+      min-height: 28px;
+      border-radius: 8px;
+      font-size: 12px;
+      line-height: 1.2;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      transition: background 0.18s ease, border-color 0.18s ease, transform 0.12s ease;
+    }
+
+    .btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+
+    .btn:active {
+      transform: scale(0.96);
+    }
+
+    .btn.active {
+      background: rgba(52, 211, 153, 0.2);
+      border-color: rgba(52, 211, 153, 0.55);
+      color: #a7f3d0;
+    }
+
+    .btn.has-photos {
+      background: rgba(251, 191, 36, 0.18);
+      border-color: rgba(251, 191, 36, 0.5);
+      color: #fde68a;
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-icon {
+      padding: 5px 8px;
+    }
+
+    select.btn {
+      padding: 4px 8px;
+      outline: none;
+    }
+
+    select.btn option {
+      background: #0f172a;
+      color: #f1f5f9;
+    }
+
+    .hud-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 10px;
+    }
+
+    .gesture-guide {
+      pointer-events: auto;
+      display: none;
+      max-width: 370px;
+      background: var(--panel-bg);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--panel-border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-size: 12px;
+      line-height: 1.5;
+      color: var(--text-muted);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.4);
+    }
+
+    .gesture-guide.visible {
+      display: block;
+    }
+
+    .gesture-guide .guide-title {
+      color: var(--text-main);
+      font-weight: 600;
+      margin-bottom: 5px;
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .gesture-status {
+      font-size: 11px;
+      color: var(--accent-gold);
+    }
+
+    .gesture-list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 3px 10px;
+    }
+
+    .gesture-item {
+      padding: 2px 5px;
+      border-radius: 5px;
+      transition: background 0.2s ease, color 0.2s ease;
+    }
+
+    .gesture-item.lit {
+      background: rgba(251, 191, 36, 0.18);
+      color: #fde68a;
+    }
+
+    .mouse-hint {
+      margin-top: 6px;
+      padding-top: 5px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 11px;
+      color: #64748b;
+    }
+
+    .cam-pip {
+      pointer-events: auto;
+      position: relative;
+      margin-left: auto;
+      width: 164px;
+      height: 123px;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid rgba(251, 191, 36, 0.28);
+      background: rgba(0, 0, 0, 0.65);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      display: none;
+    }
+
+    .cam-pip.visible {
+      display: block;
+    }
+
+    body.immersive .cam-pip {
+      opacity: 0.45;
+      width: 112px;
+      height: 84px;
+      transition: opacity 0.25s ease;
+    }
+
+    .cam-pip video,
+    .cam-pip canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+    }
+
+    .cam-pip .cam-label {
+      position: absolute;
+      left: 6px;
+      bottom: 5px;
+      font-size: 10px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.65);
+      color: #fde68a;
+      z-index: 2;
+    }
+
+    @media (max-width: 640px) {
+      .hud-top {
+        gap: 5px;
+      }
+      .btn {
+        padding: 6px 9px;
+        min-height: 32px;
+        font-size: 11.5px;
+      }
+      .gesture-list {
+        grid-template-columns: 1fr;
+      }
+      .cam-pip {
+        width: 116px;
+        height: 87px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gl-canvas"></canvas>
+  <input type="file" id="photo-input" accept="image/*" multiple hidden />
+
+  <div class="hud">
+    <div class="hud-top">
+      <button class="btn" id="cam-btn">📷 手势</button>
+      <button class="btn" id="photo-btn" title="上传照片替换树上的圆珠">🖼️ 照片</button>
+      <button class="btn btn-icon" id="clear-photo-btn" title="恢复默认圆珠" style="display:none;">✕</button>
+      <button class="btn" id="scatter-btn">✨ 散开</button>
+      <button class="btn" id="theme-btn">🎨 配色</button>
+      <select class="btn" id="quality-select" title="粒子数量（性能调节）">
+        <option value="high">高画质</option>
+        <option value="medium">均衡</option>
+        <option value="low">省电</option>
+      </select>
+      <button class="btn" id="fullscreen-btn" title="全屏模式 (F / Esc)">⛶ 全屏</button>
+      <button class="btn btn-icon" id="help-btn" title="交互说明">?</button>
+    </div>
+
+    <div class="hud-bottom">
+      <div class="gesture-guide" id="gesture-guide">
+        <div class="guide-title">
+          <span>交互说明</span>
+          <span class="gesture-status" id="gesture-status">鼠标/触控模式</span>
+        </div>
+        <div class="gesture-list">
+          <div class="gesture-item" data-g="palm">🖐️ 张开手掌：粒子轨迹散开</div>
+          <div class="gesture-item" data-g="fist">✊ 握拳：聚拢圣诞树</div>
+          <div class="gesture-item" data-g="pinch">🤏 捏合：放大展示当前照片</div>
+          <div class="gesture-item" data-g="move">👋 移动/单指：旋转圣诞树</div>
+          <div class="gesture-item" data-g="victory">✌️ 剪刀手：切换配色</div>
+          <div class="gesture-item" data-g="twohand">🙌 双手开合：进入/退出全屏</div>
+        </div>
+        <div class="mouse-hint">
+          拖拽旋转 · 双指/滚轮缩放 · 双击散开轨迹 · 快捷键 F 全屏 / Esc 退出
+        </div>
+      </div>
+
+      <div class="cam-pip" id="cam-pip">
+        <video id="cam-video" playsinline muted></video>
+        <canvas id="cam-overlay" width="164" height="123"></canvas>
+        <span class="cam-label" id="cam-label">初始化中...</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // 1. Themes & Presets
+      // =========================================================================
+      const THEMES = [
+        {
+          name: '经典翡翠',
+          foliageA: [0.04, 0.34, 0.28],
+          foliageB: [0.22, 0.78, 0.64],
+          garland: [1.0, 0.84, 0.42],
+          trunk: [0.96, 0.68, 0.25],
+          ornaments: [
+            [1.0, 0.25, 0.30],
+            [0.32, 0.88, 1.0],
+            [1.0, 0.86, 0.42],
+            [0.36, 0.94, 0.62]
+          ],
+          star: [1.0, 0.94, 0.65],
+          snow: [0.85, 0.93, 1.0]
+        },
+        {
+          name: '极光冰雪',
+          foliageA: [0.06, 0.36, 0.55],
+          foliageB: [0.42, 0.90, 0.98],
+          garland: [0.94, 0.98, 1.0],
+          trunk: [0.70, 0.88, 1.0],
+          ornaments: [
+            [0.52, 0.92, 1.0],
+            [0.78, 0.62, 1.0],
+            [1.0, 0.94, 0.72],
+            [0.35, 1.0, 0.84]
+          ],
+          star: [0.88, 0.98, 1.0],
+          snow: [0.92, 0.97, 1.0]
+        },
+        {
+          name: '香槟流金',
+          foliageA: [0.46, 0.30, 0.10],
+          foliageB: [0.98, 0.80, 0.36],
+          garland: [1.0, 0.96, 0.84],
+          trunk: [1.0, 0.78, 0.36],
+          ornaments: [
+            [1.0, 0.42, 0.32],
+            [1.0, 0.90, 0.56],
+            [0.98, 0.68, 0.82],
+            [1.0, 1.0, 1.0]
+          ],
+          star: [1.0, 0.98, 0.82],
+          snow: [1.0, 0.95, 0.86]
+        }
+      ];
+
+      const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+      const QUALITY_COUNTS = {
+        high: 18500,
+        medium: 11500,
+        low: 6500
+      };
+
+      const ORNAMENT_COUNT = 24;
+      const CORRIDOR_LEN = 12.0;
+      const ATLAS_GRID = 4;
+      const ATLAS_TILE_PX = 256;
+
+      // =========================================================================
+      // 2. WebGL Initialization & Shaders
+      // =========================================================================
+      const canvas = document.getElementById('gl-canvas');
+      const gl = canvas.getContext('webgl', {
+        alpha: true,
+        antialias: true,
+        depth: false,
+        powerPreference: 'high-performance',
+        premultipliedAlpha: true
+      });
+
+      if (!gl) {
+        alert('您的浏览器不支持 WebGL，无法渲染粒子圣诞树。');
+        return;
+      }
+
+      function compileShader(type, src) {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, src);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+          throw new Error(gl.getShaderInfoLog(shader));
+        }
+        return shader;
+      }
+
+      function createProgram(vsSrc, fsSrc) {
+        const prog = gl.createProgram();
+        gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, vsSrc));
+        gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, fsSrc));
+        gl.linkProgram(prog);
+        if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+          throw new Error(gl.getProgramInfoLog(prog));
+        }
+        return prog;
+      }
+
+      // Shared GLSL motion: Tree <-> Looping Forward Particle Corridor
+      const SHARED_MOTION_GLSL = `
+        mat2 rot2(float a) {
+          float c = cos(a);
+          float s = sin(a);
+          return mat2(c, -s, s, c);
+        }
+
+        vec3 computeAnimatedPos(vec3 treeP, vec3 scatP, float phase, float seed, float pType) {
+          vec3 pos;
+          if (pType > 0.5 && pType < 1.5) {
+            float fallSpeed = 0.22 + seed * 0.22;
+            float y = mod(treeP.y - u_time * fallSpeed + 2.4, 4.8) - 2.4;
+            float x = treeP.x + sin(u_time * 0.85 + phase) * 0.16;
+            float z = treeP.z + cos(u_time * 0.70 + phase) * 0.16;
+            pos = vec3(x, y, z);
+          } else {
+            float s = clamp(u_scatter, 0.0, 1.0);
+            float ease = s * s * (3.0 - 2.0 * s);
+
+            vec3 tp = treeP;
+            float swayAmt = pType > 2.5 ? 0.012 : 0.016;
+            tp.x += sin(u_time * 1.35 + tp.y * 2.1 + phase) * swayAmt * (1.0 - ease);
+            tp.z += cos(u_time * 1.1 + phase) * swayAmt * (1.0 - ease);
+
+            // Looping forward corridor position
+            float zLoop = mod(scatP.z + u_travel, 12.0) - 8.5;
+            float curveX = sin((zLoop + 8.5) * 0.45) * 0.25 * (1.0 - step(2.5, pType) * 0.5);
+            vec3 sp = vec3(scatP.x + curveX, scatP.y + sin(u_time * 1.1 + phase) * 0.04, zLoop);
+
+            // Subtle swirl during morph
+            float swirl = sin(ease * 3.14159) * (0.45 + seed * 0.45);
+            tp.xz = rot2(swirl) * tp.xz;
+
+            pos = mix(tp, sp, ease);
+          }
+
+          // Rotate tree in tree mode; gently steer camera angle in corridor mode
+          float treeWeight = 1.0 - clamp(u_scatter, 0.0, 1.0);
+          float yaw = u_rotY * mix(0.22, 1.0, treeWeight);
+          float pitch = u_rotX * mix(0.35, 1.0, treeWeight);
+          pos.xz = rot2(yaw) * pos.xz;
+          pos.yz = rot2(pitch) * pos.yz;
+
+          if (u_handActive > 0.01) {
+            vec3 toP = pos - u_handPos;
+            float dist = length(toP);
+            float radius = 0.85;
+            if (dist < radius) {
+              float strength = (1.0 - dist / radius);
+              strength = strength * strength * u_handActive;
+              vec3 pushDir = normalize(toP + vec3(0.0001, 0.0001, 0.0));
+              vec3 swirl = vec3(-pushDir.y, pushDir.x, 0.15);
+              pos += (pushDir * 0.36 + swirl * 0.22) * strength;
+            }
+          }
+          return pos;
+        }
+      `;
+
+      // --- Pass 1: Main Particle System ---
+      const PARTICLE_VS = `
+        attribute vec3 a_treePos;
+        attribute vec3 a_scatterPos;
+        attribute vec3 a_color;
+        attribute vec4 a_meta;
+
+        uniform float u_time;
+        uniform float u_scatter;
+        uniform float u_travel;
+        uniform float u_rotY;
+        uniform float u_rotX;
+        uniform float u_zoom;
+        uniform float u_aspect;
+        uniform float u_pixelRatio;
+        uniform vec3  u_handPos;
+        uniform float u_handActive;
+
+        varying vec3 v_color;
+        varying float v_alpha;
+        varying float v_type;
+
+        ${SHARED_MOTION_GLSL}
+
+        void main() {
+          float size = a_meta.x;
+          float phase = a_meta.y;
+          float pType = a_meta.z;
+          float seed = a_meta.w;
+
+          vec3 pos = computeAnimatedPos(a_treePos, a_scatterPos, phase, seed, pType);
+
+          float camDist = 4.35 / max(0.45, u_zoom);
+          float zDepth = camDist - pos.z;
+          float invZ = 1.0 / max(0.35, zDepth);
+
+          vec2 proj = pos.xy * invZ * 1.78;
+          proj.x /= u_aspect;
+          gl_Position = vec4(proj, 0.0, 1.0);
+
+          float twinkle = 0.74 + 0.26 * sin(u_time * (2.0 + seed * 2.5) + phase);
+          if (pType > 1.5) {
+            twinkle = 0.82 + 0.35 * sin(u_time * 3.8 + phase);
+          }
+
+          float pointScale = size * invZ * u_pixelRatio * 3.15;
+          gl_PointSize = clamp(pointScale, 1.2, 36.0);
+
+          float corridorFade = mix(1.0, smoothstep(-8.5, -6.2, pos.z) * smoothstep(3.5, 2.2, pos.z), clamp(u_scatter, 0.0, 1.0));
+          v_color = a_color * (0.85 + 0.32 * twinkle);
+          v_alpha = clamp((0.68 + 0.32 * twinkle) * smoothstep(0.35, 1.2, zDepth) * corridorFade, 0.0, 1.0);
+          v_type = pType;
+        }
+      `;
+
+      const PARTICLE_FS = `
+        precision mediump float;
+        varying vec3 v_color;
+        varying float v_alpha;
+        varying float v_type;
+
+        void main() {
+          vec2 uv = gl_PointCoord - 0.5;
+          float d2 = dot(uv, uv);
+          if (d2 > 0.25) discard;
+
+          float glow = exp(-d2 * 16.0);
+          float core = exp(-d2 * 58.0);
+          float intensity = v_type > 1.5 ? (glow * 0.72 + core * 0.95) : (glow * 0.65 + core * 0.38);
+
+          vec3 col = v_color * intensity + vec3(core * 0.32);
+          gl_FragColor = vec4(col * v_alpha, intensity * v_alpha);
+        }
+      `;
+
+      // --- Pass 2: Ornaments / Photo Orbs + Pinch Spotlight ---
+      const ORNAMENT_VS = `
+        attribute vec3 a_treePos;
+        attribute vec3 a_scatterPos;
+        attribute vec3 a_color;
+        attribute vec4 a_meta;   // radius, phase, photoIdx, seed
+        attribute vec2 a_corner;
+
+        uniform float u_time;
+        uniform float u_scatter;
+        uniform float u_travel;
+        uniform float u_rotY;
+        uniform float u_rotX;
+        uniform float u_zoom;
+        uniform float u_aspect;
+        uniform vec3  u_handPos;
+        uniform float u_handActive;
+        uniform mediump float u_hasPhotos;
+
+        varying vec2 v_uv;
+        varying vec3 v_color;
+        varying float v_photoIdx;
+        varying float v_twinkle;
+        varying float v_alpha;
+
+        ${SHARED_MOTION_GLSL}
+
+        void main() {
+          float radius = a_meta.x;
+          float phase = a_meta.y;
+          float photoIdx = a_meta.z;
+          float seed = a_meta.w;
+
+          vec3 pos = computeAnimatedPos(a_treePos, a_scatterPos, phase, seed, 3.0);
+
+          float s = clamp(u_scatter, 0.0, 1.0);
+          float ease = s * s * (3.0 - 2.0 * s);
+
+          // Photo cards: crisp size on tree & generous gallery cards; remaining baubles stay normal size
+          float isPhoto = (u_hasPhotos > 0.5 && photoIdx >= 0.0) ? 1.0 : 0.0;
+          float sizeBoost = mix(mix(1.0, 1.45, ease), mix(1.45, 2.35, ease), isPhoto);
+          radius *= sizeBoost;
+
+          float camDist = 4.35 / max(0.45, u_zoom);
+          float zDepth = camDist - pos.z;
+          float invZ = 1.0 / max(0.35, zDepth);
+
+          vec2 proj = pos.xy * invZ * 1.78;
+          proj.x /= u_aspect;
+
+          float rScreen = radius * invZ * 1.78;
+          float tilt = isPhoto * (sin(u_time * 1.2 + phase) * 0.06 + (seed - 0.5) * 0.22);
+          vec2 rc = rot2(tilt) * a_corner;
+          vec2 offset = vec2(rc.x * rScreen / u_aspect, rc.y * rScreen);
+
+          gl_Position = vec4(proj + offset, 0.0, 1.0);
+          v_uv = a_corner * 0.5 + 0.5;
+          v_color = a_color;
+          v_photoIdx = photoIdx;
+          v_twinkle = 0.85 + 0.15 * sin(u_time * 3.0 + phase);
+
+          float corridorFade = mix(1.0, smoothstep(-8.4, -5.8, pos.z) * smoothstep(3.2, 2.0, pos.z), ease);
+          v_alpha = smoothstep(0.35, 1.1, zDepth) * corridorFade;
+        }
+      `;
+
+      const ORNAMENT_FS = `
+        precision mediump float;
+        uniform sampler2D u_atlas;
+        uniform float u_hasPhotos;
+        uniform float u_atlasGrid;
+
+        varying vec2 v_uv;
+        varying vec3 v_color;
+        varying float v_photoIdx;
+        varying float v_twinkle;
+        varying float v_alpha;
+
+        float sdRoundedBox(vec2 p, vec2 b, float r) {
+          vec2 q = abs(p) - b + r;
+          return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+        }
+
+        void main() {
+          vec2 p = v_uv * 2.0 - 1.0;
+
+          if (u_hasPhotos > 0.5 && v_photoIdx >= 0.0) {
+            // Crisp 3D rounded photo card with subtle dark shadow & thin frame (no glow)
+            float dOuter = sdRoundedBox(p, vec2(0.84, 0.88), 0.14);
+            if (dOuter > 0.12) discard;
+
+            float dInner = sdRoundedBox(p, vec2(0.77, 0.81), 0.09);
+
+            // Sample photo at true color & contrast
+            float col = mod(v_photoIdx, u_atlasGrid);
+            float row = floor(v_photoIdx / u_atlasGrid);
+            vec2 tileUV = clamp(vec2(p.x / 0.77, p.y / 0.81) * 0.5 + 0.5, 0.01, 0.99);
+            vec2 atlasUV = vec2((col + tileUV.x) / u_atlasGrid, (row + (1.0 - tileUV.y)) / u_atlasGrid);
+            vec3 texCol = texture2D(u_atlas, atlasUV).rgb;
+
+            float cardMask = smoothstep(0.02, -0.02, dOuter);
+            float photoMask = smoothstep(0.015, -0.015, dInner);
+            float shadow = exp(-max(0.0, dOuter) * 24.0) * 0.42 * (1.0 - cardMask);
+
+            vec3 frameCol = vec3(0.94, 0.94, 0.96);
+            vec3 cardCol = mix(frameCol, texCol, photoMask);
+            vec3 finalCol = mix(vec3(0.0), cardCol, cardMask);
+
+            float alpha = clamp(cardMask * 0.96 + shadow, 0.0, 1.0) * v_alpha;
+            gl_FragColor = vec4(finalCol, alpha);
+          } else {
+            float r2 = dot(p, p);
+            if (r2 > 1.0) discard;
+            float r = sqrt(r2);
+
+            // Default: Soft, luminous, additive bokeh orb
+            float softOrb = exp(-r2 * 5.2);
+            float innerGlow = exp(-r2 * 18.0);
+            float edgeFade = smoothstep(1.0, 0.40, r);
+
+            float intensity = (softOrb * 0.52 + innerGlow * 0.62) * edgeFade * v_twinkle;
+            vec3 col = v_color * intensity + vec3(1.0, 0.96, 0.88) * (innerGlow * 0.36 * edgeFade);
+            float alpha = clamp(intensity, 0.0, 0.85) * v_alpha;
+            gl_FragColor = vec4(col, alpha);
+          }
+        }
+      `;
+
+      // --- Pass 3: Pinch Spotlight Quad (Shows current photo large in center) ---
+      const SPOTLIGHT_VS = `
+        attribute vec2 a_corner;
+        uniform float u_aspect;
+        uniform mediump float u_spotlight;
+        varying vec2 v_uv;
+
+        void main() {
+          float s = u_spotlight;
+          float ease = s * s * (3.0 - 2.0 * s);
+          float r = 0.56 * ease;
+          vec2 pos = vec2(a_corner.x * r / u_aspect, a_corner.y * r + 0.02);
+          gl_Position = vec4(pos, 0.0, 1.0);
+          v_uv = a_corner * 0.5 + 0.5;
+        }
+      `;
+
+      const SPOTLIGHT_FS = `
+        precision mediump float;
+        uniform sampler2D u_atlas;
+        uniform float u_atlasGrid;
+        uniform float u_photoIdx;
+        uniform float u_spotlight;
+        uniform float u_hasPhotos;
+        uniform vec3  u_tint;
+
+        varying vec2 v_uv;
+
+        float sdRoundedBox(vec2 p, vec2 b, float r) {
+          vec2 q = abs(p) - b + r;
+          return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+        }
+
+        void main() {
+          if (u_spotlight <= 0.01) discard;
+          vec2 p = v_uv * 2.0 - 1.0;
+
+          if (u_hasPhotos > 0.5 && u_photoIdx >= 0.0) {
+            float dOuter = sdRoundedBox(p, vec2(0.84, 0.88), 0.12);
+            if (dOuter > 0.14) discard;
+            float dInner = sdRoundedBox(p, vec2(0.78, 0.82), 0.08);
+
+            float col = mod(u_photoIdx, u_atlasGrid);
+            float row = floor(u_photoIdx / u_atlasGrid);
+            vec2 tileUV = clamp(vec2(p.x / 0.78, p.y / 0.82) * 0.5 + 0.5, 0.01, 0.99);
+            vec2 atlasUV = vec2((col + tileUV.x) / u_atlasGrid, (row + (1.0 - tileUV.y)) / u_atlasGrid);
+            vec3 texCol = texture2D(u_atlas, atlasUV).rgb;
+
+            float cardMask = smoothstep(0.015, -0.015, dOuter);
+            float photoMask = smoothstep(0.012, -0.012, dInner);
+            float shadow = exp(-max(0.0, dOuter) * 20.0) * 0.55 * (1.0 - cardMask);
+
+            vec3 frameCol = vec3(0.95, 0.95, 0.97);
+            vec3 cardCol = mix(frameCol, texCol, photoMask);
+            vec3 finalCol = mix(vec3(0.0), cardCol, cardMask);
+
+            gl_FragColor = vec4(finalCol, clamp(cardMask * 0.98 + shadow, 0.0, 1.0) * u_spotlight);
+          } else {
+            float r2 = dot(p, p);
+            if (r2 > 1.0) discard;
+            float orb = exp(-r2 * 4.5);
+            float core = exp(-r2 * 14.0);
+            vec3 col = u_tint * orb + vec3(1.0, 0.96, 0.86) * core * 0.6;
+            gl_FragColor = vec4(col, clamp((orb * 0.75 + core * 0.5) * u_spotlight, 0.0, 0.9));
+          }
+        }
+      `;
+
+      const particleProg = createProgram(PARTICLE_VS, PARTICLE_FS);
+      const ornamentProg = createProgram(ORNAMENT_VS, ORNAMENT_FS);
+      const spotlightProg = createProgram(SPOTLIGHT_VS, SPOTLIGHT_FS);
+
+      function getUniformLocs(prog, names) {
+        const out = {};
+        for (const n of names) out[n] = gl.getUniformLocation(prog, n);
+        return out;
+      }
+
+      const SHARED_UNIFORMS = [
+        'u_time', 'u_scatter', 'u_travel', 'u_rotY', 'u_rotX',
+        'u_zoom', 'u_aspect', 'u_pixelRatio', 'u_handPos', 'u_handActive'
+      ];
+
+      const pLocs = {
+        a_treePos: gl.getAttribLocation(particleProg, 'a_treePos'),
+        a_scatterPos: gl.getAttribLocation(particleProg, 'a_scatterPos'),
+        a_color: gl.getAttribLocation(particleProg, 'a_color'),
+        a_meta: gl.getAttribLocation(particleProg, 'a_meta'),
+        ...getUniformLocs(particleProg, SHARED_UNIFORMS)
+      };
+
+      const oLocs = {
+        a_treePos: gl.getAttribLocation(ornamentProg, 'a_treePos'),
+        a_scatterPos: gl.getAttribLocation(ornamentProg, 'a_scatterPos'),
+        a_color: gl.getAttribLocation(ornamentProg, 'a_color'),
+        a_meta: gl.getAttribLocation(ornamentProg, 'a_meta'),
+        a_corner: gl.getAttribLocation(ornamentProg, 'a_corner'),
+        ...getUniformLocs(ornamentProg, [...SHARED_UNIFORMS, 'u_atlas', 'u_hasPhotos', 'u_atlasGrid'])
+      };
+
+      const sLocs = {
+        a_corner: gl.getAttribLocation(spotlightProg, 'a_corner'),
+        ...getUniformLocs(spotlightProg, ['u_aspect', 'u_spotlight', 'u_atlas', 'u_atlasGrid', 'u_photoIdx', 'u_hasPhotos', 'u_tint'])
+      };
+
+      const particleVBO = gl.createBuffer();
+      const ornamentVBO = gl.createBuffer();
+      const spotlightVBO = gl.createBuffer();
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, spotlightVBO);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+        -1, -1,  1, -1,  1, 1,
+        -1, -1,  1,  1, -1, 1
+      ]), gl.STATIC_DRAW);
+
+      const P_STRIDE_FLOATS = 13;
+      const P_STRIDE_BYTES = P_STRIDE_FLOATS * 4;
+      const O_STRIDE_FLOATS = 15;
+      const O_STRIDE_BYTES = O_STRIDE_FLOATS * 4;
+
+      // Photo Texture Atlas
+      const atlasCanvas = document.createElement('canvas');
+      atlasCanvas.width = ATLAS_GRID * ATLAS_TILE_PX;
+      atlasCanvas.height = ATLAS_GRID * ATLAS_TILE_PX;
+      const atlasCtx = atlasCanvas.getContext('2d');
+
+      const atlasTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
+
+      let uploadedPhotoCount = 0;
+
+      // =========================================================================
+      // 3. Christmas Tree & Looping Particle Corridor Geometry Generator
+      // =========================================================================
+      let currentThemeIdx = 0;
+      let currentQuality = isMobile ? 'medium' : 'high';
+      const qualitySelect = document.getElementById('quality-select');
+      qualitySelect.value = currentQuality;
+      let particleCount = QUALITY_COUNTS[currentQuality];
+
+      const ornamentMeta = []; // Store tree/corridor positions for selecting current photo
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function randomSpherePoint(minR, maxR) {
+        const u = Math.random();
+        const v = Math.random();
+        const theta = u * 2.0 * Math.PI;
+        const phi = Math.acos(2.0 * v - 1.0);
+        const r = lerp(minR, maxR, Math.cbrt(Math.random()));
+        return [
+          r * Math.sin(phi) * Math.cos(theta),
+          r * Math.cos(phi),
+          r * Math.sin(phi) * Math.sin(theta)
+        ];
+      }
+
+      const TREE_BOTTOM = -1.24;
+      const TREE_HEIGHT = 2.86;
+
+      function treeRadiusAt(t, angle) {
+        const baseCone = 1.28 * Math.pow(1.0 - t, 0.88);
+        const tier = (t * 8.0) % 1.0;
+        const tierFlare = 0.72 + 0.40 * (1.0 - tier);
+        const boughLobe = 0.84 + 0.22 * Math.cos(angle * 7.0 + Math.floor(t * 8.0) * 1.45);
+        return baseCone * tierFlare * boughLobe;
+      }
+
+      function randomCorridorPoint() {
+        const z = Math.random() * CORRIDOR_LEN;
+        const roll = Math.random();
+        if (roll < 0.45) {
+          // Glowing starlight floor trail
+          const x = (Math.random() - 0.5) * 1.25;
+          const y = -0.82 + (Math.random() - 0.5) * 0.14;
+          return [x, y, z];
+        } else if (roll < 0.75) {
+          // Flanking guide light streams
+          const side = Math.random() < 0.5 ? -1 : 1;
+          const x = side * (0.90 + Math.random() * 0.55);
+          const y = -0.52 + Math.sin(z * 0.8) * 0.22 + (Math.random() - 0.5) * 0.28;
+          return [x, y, z];
+        } else {
+          // Ambient starry arch / floating dust
+          const angle = Math.random() * Math.PI;
+          const rad = 1.45 + Math.random() * 1.65;
+          return [Math.cos(angle) * rad, Math.sin(angle) * rad * 0.85 - 0.5, z];
+        }
+      }
+
+      function buildScene(count, themeIdx) {
+        const theme = THEMES[themeIdx];
+        const data = new Float32Array(count * P_STRIDE_FLOATS);
+
+        const foliageEnd = Math.floor(count * 0.56);
+        const garlandEnd = foliageEnd + Math.floor(count * 0.16);
+        const starEnd = garlandEnd + Math.floor(count * 0.06);
+        const trunkEnd = starEnd + Math.floor(count * 0.06);
+        const ringsEnd = trunkEnd + Math.floor(count * 0.07);
+
+        for (let i = 0; i < count; i++) {
+          const offset = i * P_STRIDE_FLOATS;
+          let tx = 0, ty = 0, tz = 0;
+          let r = 1, g = 1, b = 1;
+          let size = 3.5;
+          let pType = 0.0;
+
+          if (i < foliageEnd) {
+            const t = Math.pow(Math.random(), 1.12);
+            const angle = Math.random() * Math.PI * 2.0;
+            const maxR = treeRadiusAt(t, angle);
+            const rad = maxR * (0.22 + 0.78 * Math.sqrt(Math.random()));
+
+            tx = Math.cos(angle) * rad;
+            tz = Math.sin(angle) * rad;
+            ty = TREE_BOTTOM + t * TREE_HEIGHT + (Math.random() - 0.5) * 0.05;
+
+            const outerFactor = rad / (maxR + 0.001);
+            const mixVal = Math.min(1.0, Math.random() * 0.55 + outerFactor * 0.5);
+            r = lerp(theme.foliageA[0], theme.foliageB[0], mixVal);
+            g = lerp(theme.foliageA[1], theme.foliageB[1], mixVal);
+            b = lerp(theme.foliageA[2], theme.foliageB[2], mixVal);
+            size = 2.6 + Math.random() * 3.0;
+          } else if (i < garlandEnd) {
+            const t = Math.random();
+            const angle = t * Math.PI * 11.2;
+            const spread = (Math.random() < 0.72) ? 0.022 : 0.085;
+            const maxR = treeRadiusAt(t, angle) * 1.04 + (Math.random() - 0.5) * spread;
+
+            tx = Math.cos(angle) * maxR;
+            tz = Math.sin(angle) * maxR;
+            ty = TREE_BOTTOM + t * TREE_HEIGHT + (Math.random() - 0.5) * spread;
+
+            r = theme.garland[0];
+            g = theme.garland[1];
+            b = theme.garland[2];
+            size = (spread < 0.03) ? (3.8 + Math.random() * 3.2) : (2.0 + Math.random() * 2.4);
+            pType = 2.0;
+          } else if (i < starEnd) {
+            const starCenterY = TREE_BOTTOM + TREE_HEIGHT + 0.22;
+            if (Math.random() < 0.30) {
+              const [cx, cy, cz] = randomSpherePoint(0.0, 0.08);
+              tx = cx;
+              ty = starCenterY + cy;
+              tz = cz;
+              size = 4.5 + Math.random() * 4.5;
+            } else {
+              const rayIdx = Math.floor(Math.random() * 8);
+              const rayAngle = (rayIdx / 8) * Math.PI * 2.0;
+              const isMain = (rayIdx % 2 === 0);
+              const rayLen = isMain ? 0.34 : 0.21;
+              const dist = Math.pow(Math.random(), 1.45) * rayLen;
+              const width = (1.0 - dist / rayLen) * 0.032;
+
+              tx = Math.cos(rayAngle) * dist + (Math.random() - 0.5) * width;
+              ty = starCenterY + Math.sin(rayAngle) * dist + (Math.random() - 0.5) * width;
+              tz = (Math.random() - 0.5) * 0.05;
+              size = 3.2 + (1.0 - dist / rayLen) * 4.0;
+            }
+            r = theme.star[0];
+            g = theme.star[1];
+            b = theme.star[2];
+            pType = 2.0;
+          } else if (i < trunkEnd) {
+            const h = Math.random();
+            const angle = Math.random() * Math.PI * 2.0;
+            const flare = 0.11 + h * h * 0.09;
+            const rad = flare * (0.4 + 0.6 * Math.sqrt(Math.random()));
+            tx = Math.cos(angle) * rad + (Math.random() - 0.5) * (h > 0.7 ? 0.05 : 0.02);
+            tz = Math.sin(angle) * rad + (Math.random() - 0.5) * (h > 0.7 ? 0.05 : 0.02);
+            ty = TREE_BOTTOM - h * 0.42;
+            r = theme.trunk[0];
+            g = theme.trunk[1];
+            b = theme.trunk[2];
+            size = 2.8 + Math.random() * 2.8;
+            pType = 2.0;
+          } else if (i < ringsEnd) {
+            const ringRadii = [0.64, 0.94, 1.24, 1.54];
+            const ringIdx = i % ringRadii.length;
+            const angle = Math.random() * Math.PI * 2.0;
+            const jitter = (Math.random() < 0.8) ? (Math.random() - 0.5) * 0.03 : (Math.random() - 0.5) * 0.22;
+            const rad = ringRadii[ringIdx] + jitter;
+
+            tx = Math.cos(angle) * rad;
+            tz = Math.sin(angle) * rad;
+            ty = TREE_BOTTOM - 0.42 + (Math.random() - 0.5) * 0.018;
+            r = theme.garland[0];
+            g = theme.garland[1];
+            b = theme.garland[2];
+            size = 2.4 + Math.random() * 2.5;
+            pType = 2.0;
+          } else {
+            tx = (Math.random() - 0.5) * 6.2;
+            ty = (Math.random() - 0.5) * 4.8;
+            tz = (Math.random() - 0.5) * 4.6;
+            r = theme.snow[0];
+            g = theme.snow[1];
+            b = theme.snow[2];
+            size = 2.2 + Math.random() * 3.4;
+            pType = 1.0;
+          }
+
+          const [sx, sy, sz] = randomCorridorPoint();
+
+          data[offset + 0] = tx;
+          data[offset + 1] = ty;
+          data[offset + 2] = tz;
+          data[offset + 3] = sx;
+          data[offset + 4] = sy;
+          data[offset + 5] = sz;
+          data[offset + 6] = r;
+          data[offset + 7] = g;
+          data[offset + 8] = b;
+          data[offset + 9] = size;
+          data[offset + 10] = Math.random() * Math.PI * 2.0;
+          data[offset + 11] = pType;
+          data[offset + 12] = Math.random();
+        }
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, particleVBO);
+        gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+
+        // Ornament Quads: organic placement + adaptive photo slot count (avoids repetition when few photos)
+        const oData = new Float32Array(ORNAMENT_COUNT * 6 * O_STRIDE_FLOATS);
+        const corners = [
+          [-1, -1], [1, -1], [1, 1],
+          [-1, -1], [1, 1], [-1, 1]
+        ];
+        const goldenAngle = 2.39996323;
+        ornamentMeta.length = 0;
+
+        // If 1-6 photos uploaded, show at most ~2x copies spaced out; rest remain glowing baubles
+        const targetPhotoSlots = uploadedPhotoCount === 0
+          ? 0
+          : (uploadedPhotoCount <= 4
+              ? Math.min(ORNAMENT_COUNT, uploadedPhotoCount * 2)
+              : Math.min(ORNAMENT_COUNT, Math.max(uploadedPhotoCount, 12)));
+        const photoStep = targetPhotoSlots > 0 ? ORNAMENT_COUNT / targetPhotoSlots : 999;
+        let assignedPhotos = 0;
+
+        for (let i = 0; i < ORNAMENT_COUNT; i++) {
+          const jitterT = (Math.random() - 0.5) * 0.045;
+          const t = Math.max(0.06, Math.min(0.88, 0.08 + (i / (ORNAMENT_COUNT - 1)) * 0.78 + jitterT));
+          const angle = i * goldenAngle + 0.5 + (Math.random() - 0.5) * 0.45;
+          const maxR = treeRadiusAt(t, angle) * (0.90 + Math.random() * 0.14);
+
+          const tx = Math.cos(angle) * maxR;
+          const tz = Math.sin(angle) * maxR;
+          const ty = TREE_BOTTOM + t * TREE_HEIGHT;
+
+          // Organic corridor scatter: varied height & left/right depth
+          const side = (i % 2 === 0) ? -1.0 : 1.0;
+          const sx = side * (0.88 + Math.random() * 0.58);
+          const sy = -0.32 + Math.random() * 0.76;
+          const sz = ((i + Math.random() * 0.65) / ORNAMENT_COUNT) * CORRIDOR_LEN;
+
+          const col = theme.ornaments[i % theme.ornaments.length];
+          const radius = (0.078 + (1.0 - t) * 0.032) * (0.88 + Math.random() * 0.26);
+          const phase = Math.random() * Math.PI * 2.0;
+
+          let photoIdx = -1.0;
+          if (targetPhotoSlots > 0 && Math.floor(i / photoStep) >= assignedPhotos && assignedPhotos < targetPhotoSlots) {
+            photoIdx = assignedPhotos % uploadedPhotoCount;
+            assignedPhotos++;
+          }
+          const seed = Math.random();
+
+          ornamentMeta.push({ tx, ty, tz, sx, sy, sz, radius, photoIdx, col });
+
+          for (let c = 0; c < 6; c++) {
+            const oOff = (i * 6 + c) * O_STRIDE_FLOATS;
+            oData[oOff + 0] = tx;
+            oData[oOff + 1] = ty;
+            oData[oOff + 2] = tz;
+            oData[oOff + 3] = sx;
+            oData[oOff + 4] = sy;
+            oData[oOff + 5] = sz;
+            oData[oOff + 6] = col[0];
+            oData[oOff + 7] = col[1];
+            oData[oOff + 8] = col[2];
+            oData[oOff + 9] = radius;
+            oData[oOff + 10] = phase;
+            oData[oOff + 11] = photoIdx;
+            oData[oOff + 12] = seed;
+            oData[oOff + 13] = corners[c][0];
+            oData[oOff + 14] = corners[c][1];
+          }
+        }
+
+        gl.bindBuffer(gl.ARRAY_BUFFER, ornamentVBO);
+        gl.bufferData(gl.ARRAY_BUFFER, oData, gl.STATIC_DRAW);
+      }
+
+      // =========================================================================
+      // 4. Photo Upload -> Texture Atlas
+      // =========================================================================
+      const photoInput = document.getElementById('photo-input');
+      const photoBtn = document.getElementById('photo-btn');
+      const clearPhotoBtn = document.getElementById('clear-photo-btn');
+
+      function loadImageFromFile(file) {
+        if (typeof createImageBitmap === 'function') {
+          return createImageBitmap(file).catch(() => loadViaFileReader(file));
+        }
+        return loadViaFileReader(file);
+      }
+
+      function loadViaFileReader(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const img = new Image();
+            img.onload = () => resolve(img);
+            img.onerror = () => reject(new Error('图片解码失败: ' + file.name));
+            img.src = reader.result;
+          };
+          reader.onerror = () => reject(new Error('文件读取失败: ' + file.name));
+          reader.readAsDataURL(file);
+        });
+      }
+
+      photoBtn.addEventListener('click', () => photoInput.click());
+
+      photoInput.addEventListener('change', async (e) => {
+        const files = Array.from(e.target.files || []).slice(0, ATLAS_GRID * ATLAS_GRID);
+        if (files.length === 0) return;
+
+        photoBtn.disabled = true;
+        photoBtn.textContent = '⏳ 处理中...';
+        try {
+          const results = await Promise.allSettled(files.map(loadImageFromFile));
+          const imgs = results
+            .filter((r) => r.status === 'fulfilled' && r.value && r.value.width > 0 && r.value.height > 0)
+            .map((r) => r.value);
+
+          if (imgs.length === 0) {
+            const firstErr = results.find((r) => r.status === 'rejected');
+            throw new Error(firstErr ? firstErr.reason.message : '未能识别所选图片格式');
+          }
+
+          atlasCtx.clearRect(0, 0, atlasCanvas.width, atlasCanvas.height);
+
+          for (let i = 0; i < imgs.length; i++) {
+            const img = imgs[i];
+            const side = Math.min(img.width, img.height);
+            const sx = (img.width - side) * 0.5;
+            const sy = (img.height - side) * 0.5;
+            const col = i % ATLAS_GRID;
+            const row = Math.floor(i / ATLAS_GRID);
+
+            atlasCtx.drawImage(
+              img,
+              sx, sy, side, side,
+              col * ATLAS_TILE_PX, row * ATLAS_TILE_PX, ATLAS_TILE_PX, ATLAS_TILE_PX
+            );
+            if (typeof img.close === 'function') img.close();
+          }
+
+          gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlasCanvas);
+
+          uploadedPhotoCount = imgs.length;
+          photoBtn.classList.add('has-photos');
+          photoBtn.textContent = `🖼️ 照片(${uploadedPhotoCount})`;
+          clearPhotoBtn.style.display = 'inline-flex';
+          buildScene(particleCount, currentThemeIdx);
+        } catch (err) {
+          console.error(err);
+          alert('加载照片失败：' + (err.message || '请检查图片格式后重试'));
+          photoBtn.textContent = uploadedPhotoCount > 0 ? `🖼️ 照片(${uploadedPhotoCount})` : '🖼️ 照片';
+        } finally {
+          photoBtn.disabled = false;
+          photoInput.value = '';
+        }
+      });
+
+      clearPhotoBtn.addEventListener('click', () => {
+        uploadedPhotoCount = 0;
+        photoBtn.classList.remove('has-photos');
+        photoBtn.textContent = '🖼️ 照片';
+        clearPhotoBtn.style.display = 'none';
+        buildScene(particleCount, currentThemeIdx);
+      });
+
+      // =========================================================================
+      // 5. Interaction, Fullscreen & Mobile Touch Support
+      // =========================================================================
+      const state = {
+        scatter: 0.0,
+        targetScatter: 0.0,
+        travel: 0.0,
+        rotY: 0.0,
+        targetRotY: 0.0,
+        rotX: 0.06,
+        targetRotX: 0.06,
+        zoom: 1.0,
+        targetZoom: 1.0,
+        spotlight: 0.0,
+        targetSpotlight: 0.0,
+        spotlightPhotoIdx: 0,
+        spotlightTint: [1.0, 0.85, 0.45],
+        handX: 0.0,
+        handY: 0.0,
+        handZ: 0.4,
+        handActive: 0.0,
+        targetHandActive: 0.0,
+        autoSpin: true,
+        isDragging: false,
+        lastPointerX: 0,
+        lastPointerY: 0,
+        dpr: 1,
+        aspect: 1
+      };
+
+      function pickCurrentPhoto() {
+        if (ornamentMeta.length === 0) return;
+        let bestIdx = 0;
+        let bestScore = -9999;
+
+        for (let i = 0; i < ornamentMeta.length; i++) {
+          const o = ornamentMeta[i];
+          if (uploadedPhotoCount > 0 && o.photoIdx < 0) continue;
+          if (state.scatter > 0.5) {
+            // Corridor mode: pick orb closest to foreground z ~ 1.2
+            const z = ((o.sz + state.travel) % CORRIDOR_LEN) - 8.5;
+            const score = -Math.abs(z - 1.2);
+            if (score > bestScore) {
+              bestScore = score;
+              bestIdx = i;
+            }
+          } else {
+            // Tree mode: pick orb facing camera (+Z after rotY)
+            const zRot = -o.tx * Math.sin(state.rotY) + o.tz * Math.cos(state.rotY);
+            if (zRot > bestScore) {
+              bestScore = zRot;
+              bestIdx = i;
+            }
+          }
+        }
+        const chosen = ornamentMeta[bestIdx];
+        state.spotlightPhotoIdx = chosen.photoIdx >= 0 ? chosen.photoIdx : 0;
+        state.spotlightTint = chosen.col;
+      }
+
+      function resizeCanvas() {
+        state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = Math.floor(window.innerWidth * state.dpr);
+        const h = Math.floor(window.innerHeight * state.dpr);
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+          gl.viewport(0, 0, w, h);
+        }
+        state.aspect = window.innerWidth / Math.max(1, window.innerHeight);
+      }
+
+      window.addEventListener('resize', resizeCanvas, { passive: true });
+      resizeCanvas();
+      buildScene(particleCount, currentThemeIdx);
+
+      // Multi-touch pinch zoom + single-finger drag + click-to-preview photo
+      const activePointers = new Map();
+      let lastPinchDist = 0;
+      let pointerDownX = 0;
+      let pointerDownY = 0;
+      let pointerDownTime = 0;
+
+      function findClickedOrnament(clientX, clientY) {
+        if (ornamentMeta.length === 0) return null;
+        const ndcX = (clientX / window.innerWidth) * 2.0 - 1.0;
+        const ndcY = -((clientY / window.innerHeight) * 2.0 - 1.0);
+        const s = Math.max(0, Math.min(1, state.scatter));
+        const ease = s * s * (3.0 - 2.0 * s);
+        const treeWeight = 1.0 - s;
+        const yaw = state.rotY * lerp(0.22, 1.0, treeWeight);
+        const pitch = state.rotX * lerp(0.35, 1.0, treeWeight);
+        const cy = Math.cos(yaw), sy = Math.sin(yaw);
+        const cx = Math.cos(pitch), sx = Math.sin(pitch);
+        const camDist = 4.35 / Math.max(0.45, state.zoom);
+
+        let best = null;
+        let bestZDepth = 9999;
+
+        for (let i = 0; i < ornamentMeta.length; i++) {
+          const o = ornamentMeta[i];
+          if (uploadedPhotoCount > 0 && o.photoIdx < 0) continue;
+          const sizeBoost = (uploadedPhotoCount > 0 && o.photoIdx >= 0) ? lerp(1.45, 2.35, ease) : lerp(1.0, 1.45, ease);
+          const zLoop = ((o.sz + state.travel) % CORRIDOR_LEN) - 8.5;
+          const curveX = Math.sin((zLoop + 8.5) * 0.45) * 0.125;
+
+          let px = lerp(o.tx, o.sx + curveX, ease);
+          let py = lerp(o.ty, o.sy, ease);
+          let pz = lerp(o.tz, zLoop, ease);
+
+          // Rotate XZ by yaw, then YZ by pitch (matching GLSL mat2(c,-s,s,c))
+          const rx = cy * px + sy * pz;
+          const rz = -sy * px + cy * pz;
+          px = rx;
+          pz = rz;
+
+          const ry = cx * py + sx * pz;
+          const rz2 = -sx * py + cx * pz;
+          py = ry;
+          pz = rz2;
+
+          const zDepth = camDist - pz;
+          if (zDepth <= 0.35) continue;
+
+          const invZ = 1.0 / zDepth;
+          const projX = (px * invZ * 1.78) / state.aspect;
+          const projY = py * invZ * 1.78;
+          const rY = o.radius * sizeBoost * invZ * 1.78;
+          const rX = rY / state.aspect;
+
+          const dx = (ndcX - projX) / rX;
+          const dy = (ndcY - projY) / rY;
+          if (dx * dx + dy * dy <= 1.35 && zDepth < bestZDepth) {
+            bestZDepth = zDepth;
+            best = o;
+          }
+        }
+        return best;
+      }
+
+      canvas.addEventListener('pointerdown', (e) => {
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (activePointers.size === 1) {
+          state.isDragging = true;
+          state.lastPointerX = e.clientX;
+          state.lastPointerY = e.clientY;
+          pointerDownX = e.clientX;
+          pointerDownY = e.clientY;
+          pointerDownTime = performance.now();
+          state.autoSpin = false;
+        } else if (activePointers.size === 2) {
+          state.isDragging = false;
+          const pts = Array.from(activePointers.values());
+          lastPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        }
+      });
+
+      window.addEventListener('pointerup', (e) => {
+        const wasSingle = activePointers.size === 1 && activePointers.has(e.pointerId);
+        activePointers.delete(e.pointerId);
+        if (activePointers.size < 2) lastPinchDist = 0;
+        if (activePointers.size === 0) state.isDragging = false;
+
+        if (wasSingle) {
+          const moved = Math.hypot(e.clientX - pointerDownX, e.clientY - pointerDownY);
+          const dtClick = performance.now() - pointerDownTime;
+          if (moved < 8 && dtClick < 350) {
+            if (state.targetSpotlight > 0.5) {
+              state.targetSpotlight = 0.0;
+            } else {
+              const hit = findClickedOrnament(e.clientX, e.clientY);
+              if (hit && uploadedPhotoCount > 0) {
+                state.spotlightPhotoIdx = hit.photoIdx >= 0 ? hit.photoIdx : 0;
+                state.spotlightTint = hit.col;
+                state.targetSpotlight = 1.0;
+              }
+            }
+          }
+        }
+      });
+
+      window.addEventListener('pointercancel', (e) => {
+        activePointers.delete(e.pointerId);
+        state.isDragging = false;
+        lastPinchDist = 0;
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        if (activePointers.has(e.pointerId)) {
+          activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        }
+
+        if (activePointers.size === 2) {
+          const pts = Array.from(activePointers.values());
+          const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          if (lastPinchDist > 0) {
+            const delta = (d - lastPinchDist) * 0.005;
+            state.targetZoom = Math.max(0.55, Math.min(2.2, state.targetZoom + delta));
+          }
+          lastPinchDist = d;
+          return;
+        }
+
+        const nx = (e.clientX / window.innerWidth) * 2.0 - 1.0;
+        const ny = -((e.clientY / window.innerHeight) * 2.0 - 1.0);
+        if (!camRunning) {
+          state.handX = nx * 1.4;
+          state.handY = ny * 1.1;
+          state.handZ = 0.5;
+          state.targetHandActive = 0.85;
+        }
+        if (state.isDragging && activePointers.size === 1) {
+          const dx = e.clientX - state.lastPointerX;
+          const dy = e.clientY - state.lastPointerY;
+          state.targetRotY += dx * 0.008;
+          state.targetRotX = Math.max(-0.65, Math.min(0.65, state.targetRotX + dy * 0.006));
+          state.lastPointerX = e.clientX;
+          state.lastPointerY = e.clientY;
+        }
+      }, { passive: true });
+
+      canvas.addEventListener('pointerleave', () => {
+        if (!camRunning) state.targetHandActive = 0.0;
+      });
+
+      canvas.addEventListener('dblclick', () => {
+        state.targetScatter = state.targetScatter > 0.5 ? 0.0 : 1.0;
+      });
+
+      canvas.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        state.targetZoom = Math.max(0.55, Math.min(2.2, state.targetZoom - e.deltaY * 0.001));
+      }, { passive: false });
+
+      // Fullscreen & Immersive Mode
+      const fullscreenBtn = document.getElementById('fullscreen-btn');
+      let isImmersive = false;
+
+      function setImmersive(enable) {
+        isImmersive = enable;
+        document.body.classList.toggle('immersive', enable);
+        if (enable) {
+          if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+            document.documentElement.requestFullscreen().catch(() => {});
+          }
+        } else {
+          if (document.fullscreenElement && document.exitFullscreen) {
+            document.exitFullscreen().catch(() => {});
+          }
+        }
+      }
+
+      fullscreenBtn.addEventListener('click', () => setImmersive(!isImmersive));
+
+      document.addEventListener('fullscreenchange', () => {
+        if (!document.fullscreenElement && isImmersive) {
+          isImmersive = false;
+          document.body.classList.remove('immersive');
+        }
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'f' || e.key === 'F') {
+          setImmersive(!isImmersive);
+        } else if (e.key === 'Escape' && isImmersive) {
+          setImmersive(false);
+        } else if (e.code === 'Space') {
+          e.preventDefault();
+          state.targetScatter = state.targetScatter > 0.5 ? 0.0 : 1.0;
+        }
+      });
+
+      // Top-right compact controls
+      const scatterBtn = document.getElementById('scatter-btn');
+      const themeBtn = document.getElementById('theme-btn');
+      const helpBtn = document.getElementById('help-btn');
+      const gestureGuide = document.getElementById('gesture-guide');
+
+      function cycleTheme() {
+        currentThemeIdx = (currentThemeIdx + 1) % THEMES.length;
+        buildScene(particleCount, currentThemeIdx);
+      }
+
+      scatterBtn.addEventListener('click', () => {
+        state.targetScatter = state.targetScatter > 0.5 ? 0.0 : 1.0;
+      });
+
+      themeBtn.addEventListener('click', cycleTheme);
+
+      qualitySelect.addEventListener('change', (e) => {
+        currentQuality = e.target.value;
+        particleCount = QUALITY_COUNTS[currentQuality];
+        buildScene(particleCount, currentThemeIdx);
+      });
+
+      helpBtn.addEventListener('click', () => {
+        const isShown = gestureGuide.classList.toggle('visible');
+        helpBtn.classList.toggle('active', isShown);
+      });
+
+      // =========================================================================
+      // 6. Webcam Hand-Tracking (2-Hand Fullscreen + Pinch Spotlight + Golden Skeleton)
+      // =========================================================================
+      const camBtn = document.getElementById('cam-btn');
+      const camPip = document.getElementById('cam-pip');
+      const camVideo = document.getElementById('cam-video');
+      const camOverlay = document.getElementById('cam-overlay');
+      const camCtx = camOverlay.getContext('2d');
+      const camLabel = document.getElementById('cam-label');
+      const gestureStatus = document.getElementById('gesture-status');
+      const gestureItems = Array.from(document.querySelectorAll('.gesture-item'));
+
+      let camRunning = false;
+      let mediaStream = null;
+      let handsInstance = null;
+      let detectTimer = null;
+      let isProcessingFrame = false;
+      let lastVictoryTime = 0;
+      let wasPinching = false;
+      let prevTwoHandDist = null;
+      let lastFullscreenGestureTime = 0;
+
+      function highlightGesture(key, labelText) {
+        gestureStatus.textContent = labelText;
+        for (let i = 0; i < gestureItems.length; i++) {
+          const el = gestureItems[i];
+          el.classList.toggle('lit', el.dataset.g === key);
+        }
+      }
+
+      function dist2D(a, b) {
+        return Math.hypot(a.x - b.x, a.y - b.y);
+      }
+
+      function classifyGesture(lm) {
+        const wrist = lm[0];
+        const handScale = Math.max(0.05, dist2D(wrist, lm[9]));
+
+        const indexExt = dist2D(wrist, lm[8]) > dist2D(wrist, lm[6]) * 1.12;
+        const middleExt = dist2D(wrist, lm[12]) > dist2D(wrist, lm[10]) * 1.12;
+        const ringExt = dist2D(wrist, lm[16]) > dist2D(wrist, lm[14]) * 1.12;
+        const pinkyExt = dist2D(wrist, lm[20]) > dist2D(wrist, lm[18]) * 1.12;
+        const thumbExt = dist2D(lm[4], lm[17]) > dist2D(lm[3], lm[17]) * 1.08;
+
+        const extCount = (indexExt ? 1 : 0) + (middleExt ? 1 : 0) + (ringExt ? 1 : 0) + (pinkyExt ? 1 : 0) + (thumbExt ? 1 : 0);
+        const pinchDist = dist2D(lm[4], lm[8]) / handScale;
+
+        if (pinchDist < 0.30) return 'pinch';
+        if (indexExt && middleExt && !ringExt && !pinkyExt) return 'victory';
+        if (extCount <= 1 || (!indexExt && !middleExt && !ringExt && !pinkyExt)) return 'fist';
+        if (extCount >= 4) return 'palm';
+        return 'move';
+      }
+
+      const HAND_CONNECTIONS = [
+        [0,1],[1,2],[2,3],[3,4],
+        [0,5],[5,6],[6,7],[7,8],
+        [5,9],[9,10],[10,11],[11,12],
+        [9,13],[13,14],[14,15],[15,16],
+        [13,17],[17,18],[18,19],[19,20],[0,17]
+      ];
+
+      // Warm golden-peach glowing skeleton overlay matching the reference style
+      function drawHandOverlay(landmarksList) {
+        const w = camOverlay.width;
+        const h = camOverlay.height;
+        camCtx.clearRect(0, 0, w, h);
+        if (!landmarksList || landmarksList.length === 0) return;
+
+        camCtx.save();
+        camCtx.lineCap = 'round';
+        camCtx.lineJoin = 'round';
+
+        for (let hIdx = 0; hIdx < landmarksList.length; hIdx++) {
+          const lm = landmarksList[hIdx];
+
+          // Soft warm outer glow
+          camCtx.shadowColor = 'rgba(251, 146, 60, 0.85)';
+          camCtx.shadowBlur = 8;
+          camCtx.strokeStyle = 'rgba(253, 186, 116, 0.88)';
+          camCtx.lineWidth = 2.0;
+
+          camCtx.beginPath();
+          for (let i = 0; i < HAND_CONNECTIONS.length; i++) {
+            const [a, b] = HAND_CONNECTIONS[i];
+            camCtx.moveTo(lm[a].x * w, lm[a].y * h);
+            camCtx.lineTo(lm[b].x * w, lm[b].y * h);
+          }
+          camCtx.stroke();
+
+          // Joints
+          camCtx.fillStyle = '#fed7aa';
+          for (let i = 0; i < lm.length; i++) {
+            camCtx.beginPath();
+            camCtx.arc(lm[i].x * w, lm[i].y * h, (i === 4 || i === 8) ? 3.0 : 2.1, 0, Math.PI * 2);
+            camCtx.fill();
+          }
+        }
+        camCtx.restore();
+      }
+
+      function onHandResults(results) {
+        isProcessingFrame = false;
+        const allHands = results.multiHandLandmarks || [];
+        drawHandOverlay(allHands);
+
+        if (allHands.length === 0) {
+          state.targetHandActive = 0.0;
+          state.targetSpotlight = 0.0;
+          wasPinching = false;
+          prevTwoHandDist = null;
+          camLabel.textContent = '未检测到手掌';
+          highlightGesture('', '等待手势...');
+          return;
+        }
+
+        // Two-hand gesture: Clapping inward -> Exit Fullscreen; Spreading outward -> Enter Fullscreen
+        if (allHands.length === 2) {
+          const h0 = allHands[0][9];
+          const h1 = allHands[1][9];
+          const dist = dist2D(h0, h1);
+          const now = performance.now();
+
+          if (prevTwoHandDist !== null && now - lastFullscreenGestureTime > 1200) {
+            if (prevTwoHandDist > 0.36 && dist < 0.20) {
+              lastFullscreenGestureTime = now;
+              if (isImmersive) setImmersive(false);
+              camLabel.textContent = '🙌 合拢退出全屏';
+              highlightGesture('twohand', '手势：退出全屏');
+            } else if (prevTwoHandDist < 0.32 && dist > 0.52) {
+              lastFullscreenGestureTime = now;
+              if (!isImmersive) setImmersive(true);
+              camLabel.textContent = '🙌 张开全屏';
+              highlightGesture('twohand', '手势：进入全屏');
+            }
+          }
+          prevTwoHandDist = dist;
+        } else {
+          prevTwoHandDist = null;
+        }
+
+        const lm = allHands[0];
+        const px = 1.0 - (lm[0].x + lm[5].x + lm[9].x + lm[13].x + lm[17].x) * 0.2;
+        const py = (lm[0].y + lm[5].y + lm[9].y + lm[13].y + lm[17].y) * 0.2;
+        const nx = (px - 0.5) * 2.0;
+        const ny = -(py - 0.5) * 2.0;
+
+        state.handX = nx * 1.45;
+        state.handY = ny * 1.15;
+        state.handZ = 0.6;
+        state.targetHandActive = 1.0;
+
+        // Rotate tree / steer path smoothly with hand movement
+        state.autoSpin = false;
+        state.targetRotY = nx * 2.2;
+        state.targetRotX = Math.max(-0.55, Math.min(0.55, -ny * 0.45 + 0.06));
+
+        const gesture = classifyGesture(lm);
+        if (gesture === 'pinch') {
+          if (!wasPinching) {
+            pickCurrentPhoto();
+            wasPinching = true;
+          }
+          state.targetSpotlight = 1.0;
+          camLabel.textContent = '🤏 捏合看图';
+          highlightGesture('pinch', '手势：展示当前照片');
+        } else {
+          wasPinching = false;
+          state.targetSpotlight = 0.0;
+
+          if (gesture === 'palm') {
+            state.targetScatter = 1.0;
+            camLabel.textContent = '🖐️ 轨迹散开';
+            highlightGesture('palm', '手势：粒子轨迹散开');
+          } else if (gesture === 'fist') {
+            state.targetScatter = 0.0;
+            camLabel.textContent = '✊ 聚拢圣诞树';
+            highlightGesture('fist', '手势：聚拢圣诞树');
+          } else if (gesture === 'victory') {
+            camLabel.textContent = '✌️ 换色';
+            highlightGesture('victory', '手势：切换配色');
+            const now = performance.now();
+            if (now - lastVictoryTime > 1200) {
+              lastVictoryTime = now;
+              cycleTheme();
+            }
+          } else {
+            camLabel.textContent = '👋 旋转视角';
+            highlightGesture('move', '手势：旋转圣诞树');
+          }
+        }
+      }
+
+      function loadScript(src) {
+        return new Promise((resolve, reject) => {
+          const s = document.createElement('script');
+          s.src = src;
+          s.async = true;
+          s.onload = resolve;
+          s.onerror = () => reject(new Error('脚本加载失败: ' + src));
+          document.head.appendChild(s);
+        });
+      }
+
+      async function startCamera() {
+        camBtn.disabled = true;
+        camBtn.textContent = '⏳ 加载中...';
+        try {
+          if (!window.Hands) {
+            await loadScript('https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js');
+          }
+          if (!handsInstance) {
+            handsInstance = new window.Hands({
+              locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+            });
+            handsInstance.setOptions({
+              maxNumHands: 2,
+              modelComplexity: 0,
+              minDetectionConfidence: 0.65,
+              minTrackingConfidence: 0.6
+            });
+            handsInstance.onResults(onHandResults);
+          }
+
+          mediaStream = await navigator.mediaDevices.getUserMedia({
+            video: { width: { ideal: 320 }, height: { ideal: 240 }, facingMode: 'user' },
+            audio: false
+          });
+
+          camVideo.srcObject = mediaStream;
+          await camVideo.play();
+
+          camRunning = true;
+          camPip.classList.add('visible');
+          camBtn.classList.add('active');
+          camBtn.textContent = '📷 关闭';
+          camLabel.textContent = '已就绪';
+          highlightGesture('', '摄像头手势已启用');
+
+          detectTimer = setInterval(() => {
+            if (!camRunning || document.hidden || isProcessingFrame) return;
+            if (camVideo.readyState >= 2) {
+              isProcessingFrame = true;
+              handsInstance.send({ image: camVideo }).catch(() => {
+                isProcessingFrame = false;
+              });
+            }
+          }, 45);
+        } catch (err) {
+          stopCamera();
+          alert('无法启动摄像头手势识别：' + (err.message || err) + '\n您仍可使用鼠标或触控进行完整交互。');
+        } finally {
+          camBtn.disabled = false;
+        }
+      }
+
+      function stopCamera() {
+        camRunning = false;
+        if (detectTimer) {
+          clearInterval(detectTimer);
+          detectTimer = null;
+        }
+        if (mediaStream) {
+          mediaStream.getTracks().forEach((t) => t.stop());
+          mediaStream = null;
+        }
+        camVideo.srcObject = null;
+        camCtx.clearRect(0, 0, camOverlay.width, camOverlay.height);
+        camPip.classList.remove('visible');
+        camBtn.classList.remove('active');
+        camBtn.textContent = '📷 手势';
+        state.targetHandActive = 0.0;
+        state.targetSpotlight = 0.0;
+        state.autoSpin = true;
+        highlightGesture('', '鼠标/触控模式');
+      }
+
+      camBtn.addEventListener('click', () => {
+        if (camRunning) stopCamera();
+        else startCamera();
+      });
+
+      // =========================================================================
+      // 7. High-Performance 3-Pass Render Loop
+      // =========================================================================
+      let startTime = performance.now();
+      let lastFrameTime = startTime;
+
+      function applySharedUniforms(locs, elapsed) {
+        gl.uniform1f(locs.u_time, elapsed);
+        gl.uniform1f(locs.u_scatter, state.scatter);
+        gl.uniform1f(locs.u_travel, state.travel);
+        gl.uniform1f(locs.u_rotY, state.rotY);
+        gl.uniform1f(locs.u_rotX, state.rotX);
+        gl.uniform1f(locs.u_zoom, state.zoom);
+        gl.uniform1f(locs.u_aspect, state.aspect);
+        gl.uniform1f(locs.u_pixelRatio, state.dpr);
+        gl.uniform3f(locs.u_handPos, state.handX, state.handY, state.handZ);
+        gl.uniform1f(locs.u_handActive, state.handActive);
+      }
+
+      function render(now) {
+        requestAnimationFrame(render);
+        if (document.hidden) return;
+
+        const dt = Math.min(0.05, (now - lastFrameTime) * 0.001);
+        lastFrameTime = now;
+        const elapsed = (now - startTime) * 0.001;
+
+        const smooth = 1.0 - Math.exp(-8.5 * dt);
+        state.scatter += (state.targetScatter - state.scatter) * smooth;
+        state.zoom += (state.targetZoom - state.zoom) * smooth;
+        state.spotlight += (state.targetSpotlight - state.spotlight) * smooth;
+        state.handActive += (state.targetHandActive - state.handActive) * smooth;
+
+        // Forward motion along looping particle corridor when scattered
+        if (state.scatter > 0.05) {
+          state.travel = (state.travel + dt * 1.45 * state.scatter) % CORRIDOR_LEN;
+        }
+
+        if (state.autoSpin && !state.isDragging) {
+          state.targetRotY += dt * 0.30;
+        }
+        state.rotY += (state.targetRotY - state.rotY) * smooth;
+        state.rotX += (state.targetRotX - state.rotX) * smooth;
+
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.enable(gl.BLEND);
+
+        // Pass 1: Tree / Looping Particle Path
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+        gl.useProgram(particleProg);
+        gl.bindBuffer(gl.ARRAY_BUFFER, particleVBO);
+
+        gl.enableVertexAttribArray(pLocs.a_treePos);
+        gl.vertexAttribPointer(pLocs.a_treePos, 3, gl.FLOAT, false, P_STRIDE_BYTES, 0);
+        gl.enableVertexAttribArray(pLocs.a_scatterPos);
+        gl.vertexAttribPointer(pLocs.a_scatterPos, 3, gl.FLOAT, false, P_STRIDE_BYTES, 12);
+        gl.enableVertexAttribArray(pLocs.a_color);
+        gl.vertexAttribPointer(pLocs.a_color, 3, gl.FLOAT, false, P_STRIDE_BYTES, 24);
+        gl.enableVertexAttribArray(pLocs.a_meta);
+        gl.vertexAttribPointer(pLocs.a_meta, 4, gl.FLOAT, false, P_STRIDE_BYTES, 36);
+
+        applySharedUniforms(pLocs, elapsed);
+        gl.drawArrays(gl.POINTS, 0, particleCount);
+
+        // Pass 2: Ornaments / Left-Right Looping Photo Orbs
+        gl.blendFunc(gl.SRC_ALPHA, uploadedPhotoCount > 0 ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE);
+        gl.useProgram(ornamentProg);
+        gl.bindBuffer(gl.ARRAY_BUFFER, ornamentVBO);
+
+        gl.enableVertexAttribArray(oLocs.a_treePos);
+        gl.vertexAttribPointer(oLocs.a_treePos, 3, gl.FLOAT, false, O_STRIDE_BYTES, 0);
+        gl.enableVertexAttribArray(oLocs.a_scatterPos);
+        gl.vertexAttribPointer(oLocs.a_scatterPos, 3, gl.FLOAT, false, O_STRIDE_BYTES, 12);
+        gl.enableVertexAttribArray(oLocs.a_color);
+        gl.vertexAttribPointer(oLocs.a_color, 3, gl.FLOAT, false, O_STRIDE_BYTES, 24);
+        gl.enableVertexAttribArray(oLocs.a_meta);
+        gl.vertexAttribPointer(oLocs.a_meta, 4, gl.FLOAT, false, O_STRIDE_BYTES, 36);
+        gl.enableVertexAttribArray(oLocs.a_corner);
+        gl.vertexAttribPointer(oLocs.a_corner, 2, gl.FLOAT, false, O_STRIDE_BYTES, 52);
+
+        applySharedUniforms(oLocs, elapsed);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+        gl.uniform1i(oLocs.u_atlas, 0);
+        gl.uniform1f(oLocs.u_hasPhotos, uploadedPhotoCount > 0 ? 1.0 : 0.0);
+        gl.uniform1f(oLocs.u_atlasGrid, ATLAS_GRID);
+
+        gl.drawArrays(gl.TRIANGLES, 0, ORNAMENT_COUNT * 6);
+        gl.disableVertexAttribArray(oLocs.a_corner);
+
+        // Pass 3: Pinch Spotlight Photo
+        if (state.spotlight > 0.01) {
+          gl.blendFunc(gl.SRC_ALPHA, uploadedPhotoCount > 0 ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE);
+          gl.useProgram(spotlightProg);
+          gl.bindBuffer(gl.ARRAY_BUFFER, spotlightVBO);
+
+          gl.disableVertexAttribArray(pLocs.a_scatterPos);
+          gl.disableVertexAttribArray(pLocs.a_color);
+          gl.disableVertexAttribArray(pLocs.a_meta);
+
+          gl.enableVertexAttribArray(sLocs.a_corner);
+          gl.vertexAttribPointer(sLocs.a_corner, 2, gl.FLOAT, false, 0, 0);
+
+          gl.uniform1f(sLocs.u_aspect, state.aspect);
+          gl.uniform1f(sLocs.u_spotlight, state.spotlight);
+          gl.uniform1i(sLocs.u_atlas, 0);
+          gl.uniform1f(sLocs.u_atlasGrid, ATLAS_GRID);
+          gl.uniform1f(sLocs.u_photoIdx, state.spotlightPhotoIdx);
+          gl.uniform1f(sLocs.u_hasPhotos, uploadedPhotoCount > 0 ? 1.0 : 0.0);
+          gl.uniform3f(sLocs.u_tint, state.spotlightTint[0], state.spotlightTint[1], state.spotlightTint[2]);
+
+          gl.drawArrays(gl.TRIANGLES, 0, 6);
+          gl.disableVertexAttribArray(sLocs.a_corner);
+        }
+      }
+
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) lastFrameTime = performance.now();
+      });
+
+      requestAnimationFrame(render);
+    })();
+  </script>
+</body>
+</html>
